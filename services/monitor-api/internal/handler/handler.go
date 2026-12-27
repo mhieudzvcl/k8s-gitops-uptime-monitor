@@ -21,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"golang.org/x/sync/singleflight"
 )
 
 // Server wires HTTP routes, dependencies, metrics, tracing, and structured logging.
@@ -33,6 +34,7 @@ type Server struct {
 	cacheTTL       time.Duration
 	chaosErrorRate float64
 	tracer         trace.Tracer
+	statusFlight   singleflight.Group
 }
 
 // New creates a configured HTTP Server.
@@ -71,6 +73,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/targets", s.handleListTargets)
 	mux.HandleFunc("POST /api/v1/targets", s.handleCreateTarget)
 	mux.HandleFunc("DELETE /api/v1/targets/{id}", s.handleDeleteTarget)
+	mux.HandleFunc("GET /api/v1/targets/{id}/checks", s.handleListTargetChecks)
 	mux.HandleFunc("GET /api/v1/status", s.handleStatusOverview)
 	mux.HandleFunc("GET /api/v1/incidents", s.handleListIncidents)
 	mux.HandleFunc("OPTIONS /", s.handlePreflight)
@@ -264,6 +267,35 @@ func (s *Server) handleDeleteTarget(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) handleListTargetChecks(w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid target id")
+		return
+	}
+
+	limit := 30
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed > 0 && parsed <= 120 {
+			limit = parsed
+		}
+	}
+
+	checks, err := s.store.ListTargetChecks(r.Context(), id, limit)
+	if err != nil {
+		s.logger.Error("failed to list target checks", "error", err, "target_id", id)
+		writeError(w, http.StatusInternalServerError, "failed to load check history")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"target_id": id,
+		"checks":    checks,
+		"count":     len(checks),
+	})
+}
+
 func (s *Server) handleStatusOverview(w http.ResponseWriter, r *http.Request) {
 	// Optional fault injection for Canary auto-rollback demonstrations.
 	if s.chaosErrorRate > 0 && mathrand.Float64() < s.chaosErrorRate {
@@ -279,20 +311,30 @@ func (s *Server) handleStatusOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	overview, err := s.store.GetStatusOverview(r.Context())
+	// Singleflight coalesces concurrent cache-miss queries to prevent PostgreSQL cache stampedes.
+	result, err, shared := s.statusFlight.Do("status-overview", func() (any, error) {
+		overview, dbErr := s.store.GetStatusOverview(r.Context())
+		if dbErr != nil {
+			return nil, dbErr
+		}
+		s.syncTargetMetrics(overview.Targets)
+		if s.cache != nil && s.cacheTTL > 0 {
+			_ = s.cache.SetStatusOverview(r.Context(), overview, s.cacheTTL)
+		}
+		return overview, nil
+	})
 	if err != nil {
 		s.logger.Error("failed to compute status overview", "error", err)
 		writeError(w, http.StatusInternalServerError, "failed to compute status overview")
 		return
 	}
 
-	s.syncTargetMetrics(overview.Targets)
-
-	if s.cache != nil && s.cacheTTL > 0 {
-		_ = s.cache.SetStatusOverview(r.Context(), overview, s.cacheTTL)
+	overview := result.(model.StatusOverview)
+	if shared {
+		w.Header().Set("X-Cache", "COALESCED")
+	} else {
+		w.Header().Set("X-Cache", "MISS")
 	}
-
-	w.Header().Set("X-Cache", "MISS")
 	writeJSON(w, http.StatusOK, overview)
 }
 
@@ -334,6 +376,9 @@ func (s *Server) syncTargetMetrics(targets []model.Target) {
 
 func normalizePath(path string) string {
 	if strings.HasPrefix(path, "/api/v1/targets/") {
+		if strings.HasSuffix(path, "/checks") {
+			return "/api/v1/targets/{id}/checks"
+		}
 		return "/api/v1/targets/{id}"
 	}
 	return path

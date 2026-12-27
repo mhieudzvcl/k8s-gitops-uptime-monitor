@@ -1,4 +1,4 @@
-import { CreateTargetPayload, StatusOverview, Target } from './types';
+import { CreateTargetPayload, StatusOverview, Target, TargetChecksResponse } from './types';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -10,6 +10,16 @@ export async function fetchStatusOverview(): Promise<StatusOverview> {
     throw new Error(`Status API returned HTTP ${response.status}`);
   }
   return (await response.json()) as StatusOverview;
+}
+
+export async function fetchTargetChecks(targetId: number, limit = 24): Promise<TargetChecksResponse> {
+  const response = await fetch(`${API_BASE}/api/v1/targets/${targetId}/checks?limit=${limit}`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    throw new Error(`Checks API returned HTTP ${response.status}`);
+  }
+  return (await response.json()) as TargetChecksResponse;
 }
 
 export async function createTarget(payload: CreateTargetPayload): Promise<Target> {

@@ -21,6 +21,7 @@ type Store interface {
 	CreateTarget(ctx context.Context, req model.CreateTargetRequest) (model.Target, error)
 	ListTargets(ctx context.Context) ([]model.Target, error)
 	DeleteTarget(ctx context.Context, id int64) error
+	ListTargetChecks(ctx context.Context, targetID int64, limit int) ([]model.LatencyPoint, error)
 	GetStatusOverview(ctx context.Context) (model.StatusOverview, error)
 	ListIncidents(ctx context.Context, limit int) ([]model.Incident, error)
 	Close()
@@ -187,6 +188,37 @@ func (s *PostgresStore) DeleteTarget(ctx context.Context, id int64) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (s *PostgresStore) ListTargetChecks(ctx context.Context, targetID int64, limit int) ([]model.LatencyPoint, error) {
+	if limit <= 0 || limit > 120 {
+		limit = 30
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT checked_at, latency_ms, status
+		FROM check_results
+		WHERE target_id = $1
+		ORDER BY checked_at DESC
+		LIMIT $2
+	`, targetID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	points := make([]model.LatencyPoint, 0)
+	for rows.Next() {
+		var pt model.LatencyPoint
+		if err := rows.Scan(&pt.CheckedAt, &pt.LatencyMs, &pt.Status); err != nil {
+			return nil, err
+		}
+		points = append(points, pt)
+	}
+	// Reverse to chronological order for sparkline charts
+	for i, j := 0, len(points)-1; i < j; i, j = i+1, j-1 {
+		points[i], points[j] = points[j], points[i]
+	}
+	return points, rows.Err()
 }
 
 func (s *PostgresStore) ListIncidents(ctx context.Context, limit int) ([]model.Incident, error) {

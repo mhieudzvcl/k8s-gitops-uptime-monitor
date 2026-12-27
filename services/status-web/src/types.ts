@@ -40,6 +40,18 @@ export interface StatusOverview {
   generated_at: string;
 }
 
+export interface LatencyPoint {
+  checked_at: string;
+  latency_ms: number;
+  status: string;
+}
+
+export interface TargetChecksResponse {
+  target_id: number;
+  checks: LatencyPoint[];
+  count: number;
+}
+
 export interface CreateTargetPayload {
   name: string;
   url: string;

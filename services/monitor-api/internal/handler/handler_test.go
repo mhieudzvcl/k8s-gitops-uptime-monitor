@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,11 +21,13 @@ import (
 )
 
 type memoryStore struct {
-	mu        sync.RWMutex
-	nextID    int64
-	targets   map[int64]model.Target
-	incidents []model.Incident
-	pingErr   error
+	mu           sync.RWMutex
+	nextID       int64
+	targets      map[int64]model.Target
+	incidents    []model.Incident
+	pingErr      error
+	statusDelay  time.Duration
+	statusCalls  atomic.Int64
 }
 
 func newMemoryStore() *memoryStore {
@@ -98,7 +101,19 @@ func (m *memoryStore) ListIncidents(_ context.Context, _ int) ([]model.Incident,
 	return append([]model.Incident(nil), m.incidents...), nil
 }
 
+func (m *memoryStore) ListTargetChecks(_ context.Context, _ int64, _ int) ([]model.LatencyPoint, error) {
+	now := time.Now().UTC()
+	return []model.LatencyPoint{
+		{CheckedAt: now.Add(-2 * time.Minute), LatencyMs: 38.2, Status: "UP"},
+		{CheckedAt: now.Add(-1 * time.Minute), LatencyMs: 42.5, Status: "UP"},
+	}, nil
+}
+
 func (m *memoryStore) GetStatusOverview(ctx context.Context) (model.StatusOverview, error) {
+	m.statusCalls.Add(1)
+	if m.statusDelay > 0 {
+		time.Sleep(m.statusDelay)
+	}
 	targets, _ := m.ListTargets(ctx)
 	incidents, _ := m.ListIncidents(ctx, 10)
 	up := 0
@@ -242,6 +257,41 @@ func TestTargetCRUDAndStatusOverview(t *testing.T) {
 	router.ServeHTTP(delRec, delReq)
 	if delRec.Code != http.StatusNoContent {
 		t.Fatalf("expected 204 on delete, got %d", delRec.Code)
+	}
+}
+
+func TestTargetChecksAndSingleflightCoalescing(t *testing.T) {
+	store := newMemoryStore()
+	store.statusDelay = 60 * time.Millisecond
+	router := newTestServer(store, 0)
+
+	// Check history endpoint returns chronological latency points
+	checksReq := httptest.NewRequest(http.MethodGet, "/api/v1/targets/1/checks?limit=10", nil)
+	checksRec := httptest.NewRecorder()
+	router.ServeHTTP(checksRec, checksReq)
+	if checksRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 from checks endpoint, got %d", checksRec.Code)
+	}
+
+	// 15 concurrent status requests should coalesce via singleflight
+	const concurrency = 15
+	var wg sync.WaitGroup
+	wg.Add(concurrency)
+	for i := 0; i < concurrency; i++ {
+		go func() {
+			defer wg.Done()
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/status", nil)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Errorf("expected 200, got %d", rec.Code)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if calls := store.statusCalls.Load(); calls > 2 {
+		t.Fatalf("expected singleflight to coalesce concurrent DB calls (<=2), got %d", calls)
 	}
 }
 

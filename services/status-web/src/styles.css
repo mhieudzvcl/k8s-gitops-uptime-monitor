@@ -291,3 +291,8 @@ button {
 .muted {
   color: var(--muted);
 }
+
+.sparkline {
+  display: block;
+  overflow: visible;
+}

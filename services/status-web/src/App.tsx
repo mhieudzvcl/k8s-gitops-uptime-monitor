@@ -1,8 +1,31 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { createTarget, deleteTarget, fetchStatusOverview } from './api';
-import { StatusOverview } from './types';
+import { createTarget, deleteTarget, fetchStatusOverview, fetchTargetChecks } from './api';
+import { LatencyPoint, StatusOverview } from './types';
 
 const REFRESH_INTERVAL_MS = 15000;
+
+function LatencySparkline({ points }: { points: LatencyPoint[] }): React.ReactElement {
+  if (points.length === 0) {
+    return <span className="muted">Pending...</span>;
+  }
+  const width = 120;
+  const height = 28;
+  const maxLatency = Math.max(...points.map((p) => p.latency_ms), 1);
+  const stepX = points.length > 1 ? width / (points.length - 1) : width;
+  const coords = points
+    .map((p, idx) => {
+      const x = Math.round(idx * stepX);
+      const y = Math.round(height - (p.latency_ms / maxLatency) * (height - 6) - 3);
+      return `${x},${y}`;
+    })
+    .join(' ');
+
+  return (
+    <svg className="sparkline" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+      <polyline fill="none" stroke="#3b82f6" strokeWidth="2" points={coords} />
+    </svg>
+  );
+}
 
 function formatStatusLabel(status: StatusOverview['overall_status']): string {
   switch (status) {
@@ -17,6 +40,7 @@ function formatStatusLabel(status: StatusOverview['overall_status']): string {
 
 export function App(): React.ReactElement {
   const [overview, setOverview] = useState<StatusOverview | null>(null);
+  const [checksByTarget, setChecksByTarget] = useState<Record<number, LatencyPoint[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,6 +55,19 @@ export function App(): React.ReactElement {
       const data = await fetchStatusOverview();
       setOverview(data);
       setError(null);
+      if (data.targets.length > 0) {
+        const entries = await Promise.all(
+          data.targets.map(async (t) => {
+            try {
+              const hist = await fetchTargetChecks(t.id, 20);
+              return [t.id, hist.checks] as const;
+            } catch {
+              return [t.id, [] as LatencyPoint[]] as const;
+            }
+          }),
+        );
+        setChecksByTarget(Object.fromEntries(entries));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to reach monitor-api');
     } finally {
@@ -144,6 +181,7 @@ export function App(): React.ReactElement {
                         <th>Status</th>
                         <th>24h Uptime</th>
                         <th>Latency</th>
+                        <th>Trend</th>
                         <th>TLS Cert</th>
                         <th>HTTP</th>
                         <th />
@@ -163,6 +201,9 @@ export function App(): React.ReactElement {
                           </td>
                           <td>{target.uptime_24h.toFixed(2)}%</td>
                           <td>{target.last_latency_ms.toFixed(1)} ms</td>
+                          <td>
+                            <LatencySparkline points={checksByTarget[target.id] ?? []} />
+                          </td>
                           <td>
                             {target.ssl_expiry_days >= 0 ? (
                               <span

@@ -104,49 +104,29 @@ func (s *PostgresStore) RecordCheck(ctx context.Context, target Target, res prob
 		return Transition{}, err
 	}
 
-	nextFailures := 0
-	nextStatus := target.CurrentStatus
-	var transition Transition
+	nextStatus, nextFailures, transition := EvaluateStateTransition(
+		target.CurrentStatus,
+		target.ConsecutiveFailures,
+		res,
+		failureThreshold,
+	)
 
-	if res.Status == "UP" {
-		nextFailures = 0
-		if target.CurrentStatus == "DOWN" {
-			transition = Transition{
-				StateChanged: true,
-				NewState:     "RESOLVED",
-				Reason:       fmt.Sprintf("Target recovered with HTTP %d (%.2f ms)", res.StatusCode, res.LatencyMs),
-			}
-			_, err = tx.Exec(ctx, `
-				UPDATE incidents
-				SET status = 'RESOLVED', resolved_at = $1
-				WHERE target_id = $2 AND status = 'OPEN'
-			`, time.Now().UTC(), target.ID)
-			if err != nil {
-				return Transition{}, err
-			}
+	if transition.StateChanged && transition.NewState == "RESOLVED" {
+		_, err = tx.Exec(ctx, `
+			UPDATE incidents
+			SET status = 'RESOLVED', resolved_at = $1
+			WHERE target_id = $2 AND status = 'OPEN'
+		`, time.Now().UTC(), target.ID)
+		if err != nil {
+			return Transition{}, err
 		}
-		nextStatus = "UP"
-	} else {
-		nextFailures = target.ConsecutiveFailures + 1
-		if nextFailures >= failureThreshold {
-			nextStatus = "DOWN"
-			if target.CurrentStatus != "DOWN" {
-				reason := fmt.Sprintf("Failed %d consecutive probes: %s", nextFailures, res.ErrorMessage)
-				transition = Transition{
-					StateChanged: true,
-					NewState:     "DOWN",
-					Reason:       reason,
-				}
-				_, err = tx.Exec(ctx, `
-					INSERT INTO incidents (target_id, status, summary, started_at)
-					VALUES ($1, 'OPEN', $2, $3)
-				`, target.ID, reason, res.CheckedAt)
-				if err != nil {
-					return Transition{}, err
-				}
-			}
-		} else if nextStatus == "UNKNOWN" {
-			nextStatus = "DEGRADED"
+	} else if transition.StateChanged && transition.NewState == "DOWN" {
+		_, err = tx.Exec(ctx, `
+			INSERT INTO incidents (target_id, status, summary, started_at)
+			VALUES ($1, 'OPEN', $2, $3)
+		`, target.ID, transition.Reason, res.CheckedAt)
+		if err != nil {
+			return Transition{}, err
 		}
 	}
 
