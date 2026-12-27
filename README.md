@@ -1,56 +1,50 @@
 # PulseGuard — Production-Grade Uptime Monitor & Status Page (Cloud + Kubernetes + GitOps)
 
-> **Dự án 01 trong bộ Portfolio Cloud & DevOps**  
-> **Trọng tâm:** Infrastructure as Code (Terraform), Kubernetes (EKS hoặc k3s), GitOps (ArgoCD + Argo Rollouts), DevSecOps CI/CD (GitHub Actions + OIDC), Full-stack Observability (Prometheus + Grafana + Loki + OpenTelemetry) và Load Testing (k6).
+[![App CI & DevSecOps](https://github.com/mhieudzvcl/k8s-gitops-uptime-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/mhieudzvcl/k8s-gitops-uptime-monitor/actions/workflows/ci.yml)
+[![Terraform Infrastructure CI](https://github.com/mhieudzvcl/k8s-gitops-uptime-monitor/actions/workflows/terraform.yml/badge.svg)](https://github.com/mhieudzvcl/k8s-gitops-uptime-monitor/actions/workflows/terraform.yml)
+
+> **Cloud-Native DevOps & SRE Platform**  
+> **Core Stack:** Go 1.23 Microservices • React/TypeScript Status Page • Modular Terraform (AWS VPC, EKS, ECR, Secrets Manager, k3s) • Kubernetes + Helm • GitOps (ArgoCD App-of-Apps + Argo Rollouts Canary) • DevSecOps CI/CD (GitHub Actions + AWS OIDC + Gitleaks + Trivy + SBOM + Checkov + Infracost) • Full-Stack Observability (Prometheus + Grafana + Loki + OpenTelemetry/Tempo + Alertmanager) • k6 Load & Chaos Testing.
 
 ---
 
-## 1. Mục tiêu & Giá trị thực tế của dự án
+## 1. Overview & Architecture
 
-**Vấn đề giải quyết:** Các team kỹ thuật cần một hệ thống theo dõi tình trạng sống/chết (uptime), độ trễ (latency), hạn chứng chỉ SSL của các website/API theo thời gian thực, hiển thị công khai qua **Status Page** và gửi cảnh báo tức thì qua **Telegram / Slack** khi dịch vụ gặp sự cố.
-
-**Vì sao nhà tuyển dụng đánh giá cực cao dự án này?**
-1. **Ứng dụng mang tính "meta" với nghề DevOps/SRE:** Thay vì làm web thương mại điện tử đại trà, bạn xây dựng chính một công cụ giám sát hạ tầng.
-2. **Đủ độ phức tạp của hệ thống Microservices thực tế:** Có API, Worker chạy định kỳ (cron/queue), Database, Cache, Frontend — đủ để chứng minh khả năng thiết kế mạng, autoscaling, quản lý secret và zero-downtime deployment.
-3. **100% tự động hóa (Zero ClickOps):** Toàn bộ hạ tầng AWS dựng và hủy bằng Terraform; mọi thay đổi ứng dụng đi qua CI/CD có quét bảo mật và triển khai bằng GitOps.
-
----
-
-## 2. Kiến trúc tổng quan (High-Level Architecture)
+**PulseGuard** monitors HTTP/HTTPS endpoints in real time for availability, response latency, and TLS/SSL certificate expiration, presenting live availability metrics on a public **Status Page** while dispatching instant incident notifications via **Telegram / Slack**.
 
 ```mermaid
 flowchart TB
-    subgraph Dev["Developer Workflow"]
-        GH["GitHub App Repo"] -->|"PR / Push (OIDC)"| GHA["GitHub Actions CI<br/>Lint • Test • Trivy • Checkov • Infracost"]
-        GHA -->|"Push Signed Image"| ECR["Container Registry<br/>(AWS ECR / GHCR)"]
-        GHA -->|"Update Image Tag"| GITOPS["GitHub GitOps Repo<br/>(Helm / Kustomize)"]
+    subgraph Dev["Developer & DevSecOps CI/CD"]
+        GH["GitHub Repository"] -->|"PR / Push (OIDC)"| GHA["GitHub Actions CI<br/>Gitleaks • Go Test • Helm Lint • Trivy • SBOM • Checkov • Infracost"]
+        GHA -->|"Push Hardened Images"| REG["GHCR / AWS ECR"]
+        GHA -->|"Update Image Tag"| GITOPS["GitOps Overlays<br/>(Helm / environments)"]
     end
 
     subgraph Cloud["AWS VPC (Multi-AZ) / k3s Cluster"]
         subgraph Public["Public Subnets"]
-            ALB["Ingress / ALB<br/>+ TLS (cert-manager)"]
-            NAT["NAT Gateway / VPC Endpoints"]
+            ALB["NGINX Ingress / ALB<br/>+ cert-manager TLS"]
+            NAT["NAT Gateway + S3 VPC Endpoint"]
         end
 
-        subgraph Private["Private Subnets — Kubernetes Cluster"]
-            ARGO["ArgoCD + Argo Rollouts<br/>(GitOps Controller)"]
-            FE["Status Page UI<br/>(React / Next.js)"]
-            API["Monitor API Service<br/>(Go / Node.js + HPA)"]
-            WORKER["Probe Worker Pool<br/>(HTTP / SSL Checker + HPA)"]
-            ESO["External Secrets Operator"]
+        subgraph Private["Private App Subnets — Kubernetes Cluster"]
+            ARGO["ArgoCD + Argo Rollouts<br/>(Canary 20% -> 50% -> 100%)"]
+            FE["status-web<br/>(React + Unprivileged Nginx :8080)"]
+            API["monitor-api<br/>(Go 1.23 + OTel + HPA + PDB)"]
+            WORKER["probe-worker<br/>(Concurrent HTTP/TLS Prober + HPA)"]
+            ESO["External Secrets Operator (IRSA)"]
         end
 
-        subgraph Data["Data Layer"]
-            DB[("PostgreSQL<br/>(RDS / CloudNativePG)")]
-            REDIS[("Redis<br/>(Job Queue & Cache)")]
-            SM["AWS Secrets Manager"]
+        subgraph Data["Private Data Subnets"]
+            DB[("PostgreSQL 16")]
+            REDIS[("Redis 7 Cache & Pub/Sub")]
+            SM["AWS Secrets Manager (KMS)"]
         end
 
-        subgraph Obs["Observability Stack"]
-            PROM["Prometheus"]
-            LOKI["Loki + Promtail"]
-            TEMPO["Tempo (OTel Traces)"]
-            GRAF["Grafana Dashboards"]
+        subgraph Obs["CNCF Observability Stack"]
+            PROM["Prometheus + ServiceMonitor"]
+            LOKI["Loki (Structured JSON Logs)"]
+            TEMPO["Tempo + OTel Collector"]
+            GRAF["Grafana (4 Golden Signals)"]
             ALERT["Alertmanager"]
         end
     end
@@ -63,59 +57,102 @@ flowchart TB
     ESO --> SM
     API & WORKER --> PROM & LOKI & TEMPO
     PROM & LOKI & TEMPO --> GRAF
-    PROM --> ALERT -->|"Webhook"| NOTIFY["Slack / Telegram"]
+    PROM --> ALERT -->|"Webhook"| NOTIFY["Telegram / Slack"]
 ```
 
 ---
 
-## 3. Tech Stack chi tiết
+## 2. Repository Layout
 
-| Lớp (Layer) | Công nghệ chính (Production Track - AWS) | Phương án tiết kiệm chi phí (Budget Track) |
-| :--- | :--- | :--- |
-| **Application** | Go (hoặc Node.js/FastAPI) + React/Next.js + PostgreSQL + Redis | Giữ nguyên |
-| **Containerization** | Multi-stage Docker, Distroless/Alpine, non-root user | Giữ nguyên |
-| **IaC** | Terraform (Modules, S3 + DynamoDB State Lock) | Terraform quản lý VPS (EC2 t3.medium / Hetzner) + Cloudflare |
-| **Orchestration** | AWS EKS (Managed Node Groups / Karpenter) | **k3s** trên 1–2 EC2 Spot hoặc VPS (chỉ ~\$5–\$10/tháng) |
-| **CI Pipeline** | GitHub Actions + AWS OIDC (không dùng Access Key tĩnh) | GitHub Actions + GHCR (miễn phí cho repo public) |
-| **Security (DevSecOps)** | Gitleaks, Trivy, Checkov, External Secrets Operator, NetworkPolicy | Gitleaks, Trivy, Checkov, Sealed Secrets, NetworkPolicy |
-| **CD & Progressive Delivery** | ArgoCD + Helm/Kustomize + Argo Rollouts (Canary) | Giữ nguyên |
-| **Observability** | kube-prometheus-stack, Loki, OpenTelemetry + Tempo, Alertmanager | Giữ nguyên (giảm retention xuống 3–7 ngày) |
-| **Load & Chaos Testing** | k6 + Pod failure / Latency injection drill | Giữ nguyên |
-| **FinOps** | Infracost (comment trên PR) + Teardown script | Infracost + tự động tắt EC2 ban đêm |
-
----
-
-## 4. Cấu trúc tài liệu trong thư mục này
-
-Hãy đọc và triển khai lần lượt theo thứ tự sau:
-
-1. [`docs/01-architecture-and-adr.md`](./docs/01-architecture-and-adr.md) — Thiết kế kiến trúc mạng, bảo mật, luồng dữ liệu và **Architecture Decision Records (ADR)** giải thích lý do chọn công nghệ.
-2. [`docs/02-implementation-guide.md`](./docs/02-implementation-guide.md) — Hướng dẫn triển khai từng bước từ Phase 0 đến Phase 7 (kèm lệnh kiểm tra ở mỗi bước và kịch bản Load Test + Post-mortem).
-3. [`docs/03-repo-templates-and-configs.md`](./docs/03-repo-templates-and-configs.md) — Bộ cấu trúc thư mục repo chuẩn và các file cấu hình mẫu sẵn sàng copy (`Dockerfile`, CI workflow, Terraform, Helm, ArgoCD, k6, Alert rules).
-4. [`docs/04-cv-and-interview-prep.md`](./docs/04-cv-and-interview-prep.md) — Mẫu viết CV (tiếng Việt + tiếng Anh), kịch bản quay video demo 3 phút và bộ câu hỏi phỏng vấn chuyên sâu.
-
----
-
-## 5. Dự toán chi phí Cloud & Chiến lược tối ưu (FinOps)
-
-> [!IMPORTANT]
-> **Nguyên tắc vàng khi làm portfolio Cloud:** Không bao giờ để AWS EKS + NAT Gateway chạy 24/7 cả tháng nếu không cần thiết.
-
-| Chế độ triển khai | Thành phần chính | Chi phí ước tính | Khuyến nghị sử dụng |
-| :--- | :--- | :--- | :--- |
-| **Ephemeral AWS EKS** (Bật khi dev/demo, tắt sau khi xong) | 1 EKS Control Plane ($\$0.10$/h) + 2x `t3.medium` Spot + 1 NAT Gateway | **~$\$1.50 - \$3.00$ / buổi lab 6 giờ** (nếu `terraform destroy` cuối ngày) | Dùng khi luyện EKS chuẩn doanh nghiệp, quay video demo và chụp ảnh kiến trúc |
-| **Budget k3s Always-On** | 1 EC2 `t3.medium` (hoặc VPS 4GB RAM) + Cloudflare Tunnel (không tốn ALB/NAT) | **~$\$5 - \$15$ / tháng** (hoặc Free Tier credit) | Dùng để chạy live 24/7 gắn link demo trực tiếp lên CV |
-| **Local Dev (Kind / k3d)** | Docker Desktop / WSL2 + `k3d` | **$\$0$** | Dùng trong giai đoạn viết code app, Helm chart, ArgoCD, Prometheus |
+```text
+k8s-gitops-uptime-monitor/
+├── .github/workflows/
+│   ├── ci.yml                      # Gitleaks, Go -race tests, Web build, Helm lint, Trivy, SBOM, GHCR/ECR push
+│   └── terraform.yml               # terraform fmt/validate, Checkov security scan, Infracost PR comment, OIDC plan
+├── services/
+│   ├── monitor-api/                # Go 1.23 REST API (/api/v1/targets, /status, /incidents, /healthz, /readyz, /metrics)
+│   ├── probe-worker/               # Go 1.23 concurrent HTTP + TLS expiry prober + Telegram/Slack webhook notifier
+│   └── status-web/                 # React 18 + TypeScript + Vite Status Page served via unprivileged Nginx (:8080)
+├── terraform/
+│   ├── bootstrap/                  # S3 KMS-encrypted state bucket + DynamoDB lock + GitHub OIDC IAM Role
+│   ├── modules/                    # Reusable modules: vpc, eks, ecr, secrets (IRSA), k3s-ec2 (budget track)
+│   └── environments/               # Isolated environments: dev (Spot + single NAT), prod (Multi-AZ HA), budget-k3s
+├── charts/pulseguard/              # Production Helm chart (Argo Rollout, AnalysisTemplate, HPA, PDB, NetworkPolicy, ESO, ServiceMonitor)
+├── environments/                   # GitOps environment value overrides (dev, prod)
+├── argocd/                         # AppProject, App-of-Apps root-app.yaml, and child Applications
+├── monitoring/
+│   ├── dashboards/                 # Grafana 4 Golden Signals & Business KPIs dashboard JSON
+│   ├── alerts/                     # PrometheusRule alerts & AlertmanagerConfig (Telegram + Slack)
+│   └── values/                     # Helm values for kube-prometheus-stack, Loki, Tempo
+├── deploy/                         # Local Docker Compose configs (PostgreSQL init, Prometheus, OTel, Tempo, Loki, Grafana)
+├── tests/load/                     # k6 stress-test.js (HPA scale-out) & pod-failure-drill.js (zero-downtime check)
+├── scripts/                        # FinOps teardown.ps1 / teardown.sh, chaos-pod-kill.ps1, local-k3d-setup.sh
+└── docs/
+    ├── adr/                        # Architecture Decision Records (ADR-001 through ADR-006)
+    ├── postmortems/                # SRE Post-mortem report (postmortem-001-oomkilled.md)
+    └── 01..04-*.md                 # Architecture, Step-by-Step Guide, Config Reference, Interview Prep
+```
 
 ---
 
-## 6. Định nghĩa "Hoàn thành" (Definition of Done)
+## 3. Quick Start
 
-Dự án chỉ thực sự sẵn sàng đưa vào CV khi bạn có đủ:
-- [ ] 2 repo sạch đẹp trên GitHub (`pulseguard-app` và `pulseguard-gitops`, hoặc monorepo tách thư mục rõ ràng).
-- [ ] 100% hạ tầng dựng lên và hủy sạch chỉ bằng lệnh Terraform (không cấu hình tay trên Console).
-- [ ] Pull Request có tự động chạy: Unit test, Trivy scan, Checkov scan, Gitleaks và **Infracost** comment chi phí.
-- [ ] ArgoCD hiển thị trạng thái `Synced` & `Healthy`, có minh chứng **Canary rollout + tự động Rollback** khi lỗi.
-- [ ] Dashboard Grafana hiển thị đủ **4 Golden Signals** (Latency, Traffic, Errors, Saturation) + ảnh chụp cảnh báo bắn về Telegram/Slack.
-- [ ] Kết quả chạy **k6 Load Test** chứng minh HPA tự động scale pod từ 2 lên 5 không rớt request (`0% error rate`).
-- [ ] 1 file **Post-mortem mẫu** mô phỏng sự cố thực tế và 1 **video demo 2–3 phút** nhúng trong `README.md`.
+### Option A: Local Full Stack with Docker Compose (`$0`)
+Starts PostgreSQL, Redis, `monitor-api`, `probe-worker`, `status-web`, OpenTelemetry Collector, Tempo, Loki, Prometheus, and Grafana:
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+```
+
+- **Status Page UI:** `http://localhost:3000`
+- **Monitor API:** `http://localhost:8080/api/v1/status` (`/healthz`, `/readyz`, `/metrics`)
+- **Grafana Dashboards:** `http://localhost:3001` (`admin` / `pulseguard_dev_password`)
+- **Prometheus:** `http://localhost:9090`
+
+### Option B: Local Kubernetes + GitOps (`k3d` + ArgoCD + Argo Rollouts)
+```bash
+bash scripts/local-k3d-setup.sh
+```
+
+### Option C: AWS EKS via Terraform (Ephemeral FinOps Mode)
+```bash
+# 1. Bootstrap remote S3 state + DynamoDB lock + GitHub OIDC role
+cd terraform/bootstrap && terraform init && terraform apply
+
+# 2. Provision dev EKS environment (Spot instances + single NAT Gateway)
+cd ../environments/dev && terraform init && terraform apply
+aws eks update-kubeconfig --region ap-southeast-1 --name pulseguard-dev
+
+# 3. Safe FinOps teardown when finished (cleans Ingress/ALBs before VPC destroy)
+pwsh scripts/teardown.ps1 -Environment dev
+```
+
+---
+
+## 4. Load Testing & Chaos Engineering Verification
+
+Run the `k6` stress test to trigger Horizontal Pod Autoscaling (`2 -> 6` replicas):
+```bash
+k6 run -e BASE_URL=http://localhost:8080 tests/load/stress-test.js
+```
+
+Run the Pod Failure Chaos Drill while sustaining continuous traffic to validate `PodDisruptionBudget`, `readinessProbe`, `preStop` sleep, and Go `SIGTERM` graceful shutdown (`0%` dropped requests):
+```bash
+k6 run -e BASE_URL=http://localhost:8080 tests/load/pod-failure-drill.js
+# In a second terminal:
+pwsh scripts/chaos-pod-kill.ps1 -Namespace pulseguard -Iterations 3
+```
+
+---
+
+## 5. Architecture Decision Records (ADRs) & SRE Artifacts
+
+- [ADR-001: Pull-Based GitOps with ArgoCD](docs/adr/ADR-001-pull-based-gitops-argocd.md)
+- [ADR-002: AWS OIDC Federation for GitHub Actions](docs/adr/ADR-002-aws-oidc-github-actions.md)
+- [ADR-003: CNCF Observability Stack (Prometheus, Grafana, Loki, Tempo)](docs/adr/ADR-003-cncf-observability-stack.md)
+- [ADR-004: Terraform Remote State with S3 & DynamoDB Locking](docs/adr/ADR-004-terraform-remote-state-locking.md)
+- [ADR-005: Progressive Canary Delivery with Argo Rollouts](docs/adr/ADR-005-canary-deployment-argo-rollouts.md)
+- [ADR-006: FinOps Hybrid Strategy (Ephemeral EKS + Budget k3s)](docs/adr/ADR-006-ephemeral-eks-k3s-finops.md)
+- [SRE Post-Mortem 001: OOMKilled & Cache Stampede Incident](docs/postmortems/postmortem-001-oomkilled.md)
+- [Full Implementation Guide & Interview Preparation](docs/02-implementation-guide.md)
