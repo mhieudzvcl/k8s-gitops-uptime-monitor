@@ -9,6 +9,8 @@ RUN npm run build
 
 # Stage 2: Hardened Unprivileged Nginx (Non-root on port 8080)
 FROM nginxinc/nginx-unprivileged:alpine
+USER root
+RUN apk update && apk upgrade --no-cache && rm -rf /var/cache/apk/*
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist /usr/share/nginx/html
 
