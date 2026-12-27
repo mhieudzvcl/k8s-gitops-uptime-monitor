@@ -44,8 +44,8 @@ During a high-concurrency `k6` stress test (250 VUs hitting `GET /api/v1/status`
 
 | Priority | Action Item | Owner | Status |
 | :--- | :--- | :--- | :--- |
-| P0 | Add singleflight / request coalescing around `GetStatusOverview` cache misses | Backend | Planned |
-| P0 | Tune `monitor-api` memory limit to `256Mi`–`384Mi` and keep `STATUS_CACHE_TTL` enabled | SRE | Completed |
-| P1 | Add memory utilization metric alongside CPU in `monitor-api` HPA | Platform | Planned |
+| P0 | Add `singleflight` request coalescing around `GetStatusOverview` cache misses | Backend | Completed |
+| P0 | Tune `monitor-api` memory limit to `256Mi` and keep `STATUS_CACHE_TTL` enabled | SRE | Completed |
+| P1 | Add memory utilization metric (`80%`) alongside CPU (`70%`) in `monitor-api` HPA | Platform | Completed |
 | P1 | Add `PulseGuardHighMemorySaturation` alert rule at 85% limit | SRE | Completed |
 | P2 | Run automated `tests/load/pod-failure-drill.js` + `scripts/chaos-pod-kill.ps1` before production promotions | QA / SRE | Completed |

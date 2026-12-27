@@ -69,7 +69,7 @@ jobs:
       - name: Generate Infracost Breakdown
         run: |
           infracost breakdown \
-            --path=terraform/environments/dev \
+            --config-file=infracost.yml \
             --format=json \
             --out-file=/tmp/infracost.json
 

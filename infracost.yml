@@ -1,0 +1,9 @@
+version: 0.1
+
+projects:
+  - path: terraform/environments/dev
+    name: aws-eks-dev-ephemeral
+  - path: terraform/environments/prod
+    name: aws-eks-prod-ha
+  - path: terraform/environments/budget-k3s
+    name: aws-k3s-budget-always-on
