@@ -1,0 +1,74 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pulseguard-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: pulseguard.golden-signals
+      rules:
+        - alert: MonitorApiHighErrorRate
+          expr: |
+            sum(rate(http_requests_total{service="monitor-api",status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_requests_total{service="monitor-api"}[5m])), 0.001) > 0.02
+          for: 3m
+          labels:
+            severity: critical
+            service: monitor-api
+          annotations:
+            summary: "monitor-api 5xx error rate exceeded 2%"
+            description: "Current 5xx error rate is {{ $value | humanizePercentage }} over the last 5 minutes."
+
+        - alert: MonitorApiHighLatencyP95
+          expr: |
+            histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service="monitor-api"}[5m])) by (le)) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+            service: monitor-api
+          annotations:
+            summary: "monitor-api P95 latency exceeded 500ms"
+            description: "P95 response latency is {{ $value | humanizeDuration }}."
+
+        - alert: PulseGuardPodCrashLooping
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace=~"pulseguard.*"}[10m]) > 3
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Pod {{ $labels.pod }} is crash-looping"
+            description: "Container {{ $labels.container }} restarted more than 3 times in 10 minutes."
+
+        - alert: PulseGuardHighMemorySaturation
+          expr: |
+            sum(container_memory_working_set_bytes{namespace=~"pulseguard.*",container!=""}) by (pod)
+            / sum(kube_pod_container_resource_limits{namespace=~"pulseguard.*",resource="memory"}) by (pod) > 0.85
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pod {{ $labels.pod }} memory usage above 85% of limit"
+            description: "Memory utilization is {{ $value | humanizePercentage }} of configured limit."
+
+    - name: pulseguard.business-kpis
+      rules:
+        - alert: MonitoredTargetDown
+          expr: pulseguard_target_up == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Monitored target {{ $labels.name }} is DOWN"
+            description: "URL {{ $labels.url }} has been unreachable for more than 2 minutes."
+
+        - alert: MonitoredTargetSSLExpiringSoon
+          expr: pulseguard_target_ssl_expiry_days >= 0 and pulseguard_target_ssl_expiry_days < 14
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "TLS certificate for {{ $labels.name }} expires soon"
+            description: "TLS certificate for {{ $labels.url }} expires in {{ $value }} days."
