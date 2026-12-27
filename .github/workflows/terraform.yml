@@ -1,0 +1,106 @@
+name: Infrastructure CI - Terraform Validate, Checkov & Infracost
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - ".checkov.yaml"
+      - ".github/workflows/terraform.yml"
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+      - ".checkov.yaml"
+      - ".github/workflows/terraform.yml"
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+env:
+  AWS_REGION: ap-southeast-1
+
+jobs:
+  validate-and-security:
+    name: Terraform Format, Validate & Checkov Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Check Terraform Formatting
+        run: terraform fmt -check -recursive terraform
+
+      - name: Validate Terraform Environments
+        run: |
+          for dir in terraform/bootstrap terraform/environments/dev terraform/environments/prod terraform/environments/budget-k3s; do
+            echo "=== Validating $dir ==="
+            (cd "$dir" && terraform init -backend=false -input=false && terraform validate)
+          done
+
+      - name: Run Checkov IaC Security Scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform
+          config_file: .checkov.yaml
+          soft_fail: false
+
+  infracost:
+    name: Infracost FinOps Estimation
+    needs: validate-and-security
+    if: github.event_name == 'pull_request' && secrets.INFRACOST_API_KEY != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Infracost
+        uses: infracost/actions/setup@v3
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+
+      - name: Generate Infracost Breakdown
+        run: |
+          infracost breakdown \
+            --path=terraform/environments/dev \
+            --format=json \
+            --out-file=/tmp/infracost.json
+
+      - name: Post Infracost PR Comment
+        uses: infracost/actions/comment@v1
+        with:
+          path: /tmp/infracost.json
+          behavior: update
+
+  terraform-plan:
+    name: Terraform Plan (Dev via AWS OIDC)
+    needs: validate-and-security
+    if: github.event_name == 'pull_request' && vars.AWS_OIDC_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Terraform Init & Plan (Dev)
+        working-directory: terraform/environments/dev
+        run: |
+          terraform init -input=false
+          terraform plan -no-color -input=false -out=tfplan
