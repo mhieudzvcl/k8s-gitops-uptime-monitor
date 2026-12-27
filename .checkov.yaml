@@ -15,3 +15,6 @@ skip-check:
   - CKV_AWS_355  # ECR GetAuthorizationToken requires "*" resource in AWS IAM
   - CKV_AWS_290  # IAM write actions scoped to ECR push/pull
   - CKV_AWS_111  # IAM write actions scoped to ECR push/pull
+  - CKV_AWS_338  # FinOps: CloudWatch log retention intentionally set to 14 days
+  - CKV2_AWS_57  # Secrets Manager rotation managed externally for Telegram/Slack tokens
+  - CKV2_AWS_64  # AWS default KMS key policy grants account root administration

@@ -161,10 +161,16 @@ data "aws_iam_policy_document" "github_actions_permissions" {
   }
 
   statement {
+    sid       = "ECRAuthToken"
+    effect    = "Allow"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
     sid    = "ECRPushPull"
     effect = "Allow"
     actions = [
-      "ecr:GetAuthorizationToken",
       "ecr:BatchCheckLayerAvailability",
       "ecr:GetDownloadUrlForLayer",
       "ecr:BatchGetImage",
@@ -173,7 +179,7 @@ data "aws_iam_policy_document" "github_actions_permissions" {
       "ecr:CompleteLayerUpload",
       "ecr:PutImage"
     ]
-    resources = ["*"]
+    resources = ["arn:aws:ecr:${var.aws_region}:${data.aws_caller_identity.current.account_id}:repository/pulseguard/*"]
   }
 }
 
