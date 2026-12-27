@@ -20,4 +20,12 @@ spec:
         target:
           type: Utilization
           averageUtilization: {{ .Values.monitorApi.hpa.targetCPUUtilizationPercentage }}
+    {{- if .Values.monitorApi.hpa.targetMemoryUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.monitorApi.hpa.targetMemoryUtilizationPercentage }}
+    {{- end }}
 {{- end }}

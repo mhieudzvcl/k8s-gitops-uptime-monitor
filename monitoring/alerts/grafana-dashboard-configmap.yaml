@@ -1,0 +1,92 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pulseguard-golden-signals-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  pulseguard-golden-signals.json: |
+    {
+      "uid": "pulseguard-golden-signals",
+      "title": "PulseGuard — 4 Golden Signals & Business KPIs",
+      "tags": ["pulseguard", "sre", "golden-signals", "kubernetes"],
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "15s",
+      "time": { "from": "now-1h", "to": "now" },
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "Active Monitored Targets",
+          "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [{ "expr": "pulseguard_active_targets_total", "legendFormat": "Targets" }]
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "HTTP 5xx Error Rate (%)",
+          "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [{ "expr": "sum(rate(http_requests_total{service=\"monitor-api\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_requests_total{service=\"monitor-api\"}[5m])), 0.001)", "legendFormat": "5xx Rate" }]
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "P95 API Latency (s)",
+          "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=\"monitor-api\"}[5m])) by (le))", "legendFormat": "P95" }]
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Monitored Targets UP (%)",
+          "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [{ "expr": "avg(pulseguard_target_up)", "legendFormat": "UP Ratio" }]
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Traffic — Request Rate (RPS) by Status",
+          "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [{ "expr": "sum(rate(http_requests_total{service=\"monitor-api\"}[1m])) by (status)", "legendFormat": "HTTP {{status}}" }]
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Latency — P50 / P95 / P99 Response Time",
+          "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [
+            { "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{service=\"monitor-api\"}[5m])) by (le))", "legendFormat": "P50" },
+            { "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=\"monitor-api\"}[5m])) by (le))", "legendFormat": "P95" },
+            { "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service=\"monitor-api\"}[5m])) by (le))", "legendFormat": "P99" }
+          ]
+        },
+        {
+          "id": 7,
+          "type": "timeseries",
+          "title": "Saturation — Pod CPU Usage & HPA Replicas",
+          "gridPos": { "x": 0, "y": 12, "w": 12, "h": 8 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [
+            { "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=~\"pulseguard.*\",pod=~\"monitor-api.*\"}[2m])) by (pod)", "legendFormat": "CPU {{pod}}" },
+            { "expr": "kube_horizontalpodautoscaler_status_current_replicas{horizontalpodautoscaler=\"monitor-api\"}", "legendFormat": "HPA Current Replicas" }
+          ]
+        },
+        {
+          "id": 8,
+          "type": "timeseries",
+          "title": "Probe Worker — Monitored Endpoint Latency (ms)",
+          "gridPos": { "x": 12, "y": 12, "w": 12, "h": 8 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [{ "expr": "pulseguard_target_latency_ms", "legendFormat": "{{name}}" }]
+        }
+      ]
+    }
