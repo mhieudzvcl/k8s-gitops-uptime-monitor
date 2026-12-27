@@ -1,0 +1,125 @@
+global:
+  environment: dev
+  awsRegion: ap-southeast-1
+  imagePullPolicy: IfNotPresent
+
+serviceAccount:
+  create: true
+  name: pulseguard-eso-sa
+  irsaRoleArn: ""
+
+config:
+  otelExporterOtlpEndpoint: "http://otel-collector.monitoring.svc.cluster.local:4318"
+  probeInterval: "30s"
+  maxConcurrency: "10"
+  failureThreshold: "3"
+  chaosErrorRate: "0.0"
+
+externalSecrets:
+  enabled: true
+  secretName: pulseguard-app-secrets
+  awsSecretPath: pulseguard/dev/app-secrets
+  refreshInterval: 1h
+
+# Used only when externalSecrets.enabled=false (e.g. local k3d dev cluster)
+localSecret:
+  databaseUrl: "postgres://pulseguard:pulseguard_dev_password@pulseguard-postgres:5432/pulseguard?sslmode=disable"
+  redisAddr: "pulseguard-redis:6379"
+  redisPassword: ""
+  telegramBotToken: ""
+  telegramChatId: ""
+  slackWebhookUrl: ""
+
+monitorApi:
+  image:
+    repository: ghcr.io/mhieudzvcl/k8s-gitops-uptime-monitor/monitor-api
+    tag: "latest"
+  replicas: 2
+  port: 8080
+  canary:
+    enabled: true
+    prometheusAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+    successRateThreshold: 0.98
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+probeWorker:
+  image:
+    repository: ghcr.io/mhieudzvcl/k8s-gitops-uptime-monitor/probe-worker
+    tag: "latest"
+  replicas: 2
+  port: 8081
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 75
+  pdb:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 400m
+      memory: 256Mi
+
+statusWeb:
+  image:
+    repository: ghcr.io/mhieudzvcl/k8s-gitops-uptime-monitor/status-web
+    tag: "latest"
+  replicas: 2
+  port: 8080
+  pdb:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+inClusterData:
+  postgres:
+    enabled: true
+    image: postgres:16-alpine
+    storageSize: 5Gi
+  redis:
+    enabled: true
+    image: redis:7-alpine
+
+ingress:
+  enabled: true
+  className: nginx
+  host: status.pulseguard.local
+  tls:
+    enabled: true
+    clusterIssuer: letsencrypt-prod
+    secretName: pulseguard-tls
+
+networkPolicy:
+  enabled: true
+  ingressNamespace: ingress-nginx
+  monitoringNamespace: monitoring
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+  labels:
+    release: kube-prometheus-stack

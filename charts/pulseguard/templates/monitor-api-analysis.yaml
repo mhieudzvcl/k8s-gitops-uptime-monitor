@@ -1,0 +1,23 @@
+{{- if .Values.monitorApi.canary.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: success-rate-check
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pulseguard.labels" . | nindent 4 }}
+spec:
+  metrics:
+    - name: success-rate
+      interval: 30s
+      count: 3
+      successCondition: "len(result) == 0 || result[0] >= {{ .Values.monitorApi.canary.successRateThreshold }}"
+      failureLimit: 1
+      provider:
+        prometheus:
+          address: {{ .Values.monitorApi.canary.prometheusAddress }}
+          query: |
+            sum(rate(http_requests_total{service="monitor-api",status!~"5.."}[2m]))
+            /
+            sum(rate(http_requests_total{service="monitor-api"}[2m]))
+{{- end }}

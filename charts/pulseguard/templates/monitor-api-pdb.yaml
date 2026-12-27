@@ -1,0 +1,14 @@
+{{- if .Values.monitorApi.pdb.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: monitor-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pulseguard.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.monitorApi.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app: monitor-api
+{{- end }}

@@ -1,0 +1,116 @@
+{{- if .Values.inClusterData.postgres.enabled }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pulseguard-postgres
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: postgres
+    {{- include "pulseguard.labels" . | nindent 4 }}
+spec:
+  serviceName: pulseguard-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: {{ .Values.inClusterData.postgres.image }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: pulseguard
+            - name: POSTGRES_USER
+              value: pulseguard
+            - name: POSTGRES_PASSWORD
+              value: pulseguard_dev_password
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ .Values.inClusterData.postgres.storageSize }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pulseguard-postgres
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: postgres
+spec:
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+  selector:
+    app: postgres
+{{- end }}
+---
+{{- if .Values.inClusterData.redis.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pulseguard-redis
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: redis
+    {{- include "pulseguard.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+        - name: redis
+          image: {{ .Values.inClusterData.redis.image }}
+          ports:
+            - name: redis
+              containerPort: 6379
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pulseguard-redis
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: redis
+spec:
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+  selector:
+    app: redis
+{{- end }}

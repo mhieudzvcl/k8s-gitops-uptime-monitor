@@ -1,0 +1,6 @@
+apiVersion: v2
+name: pulseguard
+description: Production-grade Kubernetes Helm Chart for PulseGuard Uptime Monitor & Status Page
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

@@ -1,0 +1,23 @@
+{{- if .Values.monitorApi.hpa.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: monitor-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "pulseguard.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: {{ if .Values.monitorApi.canary.enabled }}argoproj.io/v1alpha1{{ else }}apps/v1{{ end }}
+    kind: {{ if .Values.monitorApi.canary.enabled }}Rollout{{ else }}Deployment{{ end }}
+    name: monitor-api
+  minReplicas: {{ .Values.monitorApi.hpa.minReplicas }}
+  maxReplicas: {{ .Values.monitorApi.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.monitorApi.hpa.targetCPUUtilizationPercentage }}
+{{- end }}
