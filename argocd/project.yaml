@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: pulseguard
+  namespace: argocd
+spec:
+  description: PulseGuard Uptime Monitor & Platform Stack
+  sourceRepos:
+    - https://github.com/mhieudzvcl/k8s-gitops-uptime-monitor.git
+    - https://prometheus-community.github.io/helm-charts
+    - https://grafana.github.io/helm-charts
+    - https://argoproj.github.io/argo-helm
+    - https://charts.external-secrets.io
+  destinations:
+    - namespace: pulseguard
+      server: https://kubernetes.default.svc
+    - namespace: pulseguard-dev
+      server: https://kubernetes.default.svc
+    - namespace: monitoring
+      server: https://kubernetes.default.svc
+    - namespace: argo-rollouts
+      server: https://kubernetes.default.svc
+    - namespace: external-secrets
+      server: https://kubernetes.default.svc
+    - namespace: argocd
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"

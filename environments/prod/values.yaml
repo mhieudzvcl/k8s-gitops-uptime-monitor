@@ -1,0 +1,60 @@
+global:
+  environment: prod
+  awsRegion: ap-southeast-1
+
+serviceAccount:
+  create: true
+  name: pulseguard-eso-sa
+  irsaRoleArn: "arn:aws:iam::<AWS_ACCOUNT_ID>:role/pulseguard-prod-eso-irsa-role"
+
+externalSecrets:
+  enabled: true
+  secretName: pulseguard-app-secrets
+  awsSecretPath: pulseguard/prod/app-secrets
+  refreshInterval: 15m
+
+monitorApi:
+  image:
+    repository: ghcr.io/mhieudzvcl/k8s-gitops-uptime-monitor/monitor-api
+    tag: "latest"
+  replicas: 3
+  canary:
+    enabled: true
+    successRateThreshold: 0.98
+  hpa:
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: true
+    minAvailable: 1
+
+probeWorker:
+  image:
+    repository: ghcr.io/mhieudzvcl/k8s-gitops-uptime-monitor/probe-worker
+    tag: "latest"
+  replicas: 2
+  hpa:
+    minReplicas: 2
+    maxReplicas: 6
+
+statusWeb:
+  image:
+    repository: ghcr.io/mhieudzvcl/k8s-gitops-uptime-monitor/status-web
+    tag: "latest"
+  replicas: 2
+
+inClusterData:
+  postgres:
+    enabled: false
+  redis:
+    enabled: false
+
+ingress:
+  enabled: true
+  className: nginx
+  host: status.pulseguard.example.com
+  tls:
+    enabled: true
+    clusterIssuer: letsencrypt-prod
+    secretName: pulseguard-prod-tls
