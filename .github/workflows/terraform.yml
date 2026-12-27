@@ -55,7 +55,7 @@ jobs:
   infracost:
     name: Infracost FinOps Estimation
     needs: validate-and-security
-    if: github.event_name == 'pull_request' && secrets.INFRACOST_API_KEY != ''
+    if: github.event_name == 'pull_request' && vars.ENABLE_INFRACOST == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
