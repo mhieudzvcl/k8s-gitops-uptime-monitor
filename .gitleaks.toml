@@ -1,0 +1,18 @@
+title = "PulseGuard Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow documentation examples and placeholder values"
+paths = [
+  '''docs/.*\.md$''',
+  '''deploy/docker-compose\.yml$''',
+  '''\.env\.example$''',
+  '''environments/.*/values\.yaml$''',
+]
+regexes = [
+  '''CHANGE_ME_.*''',
+  '''<AWS_ACCOUNT_ID>''',
+  '''pulseguard_dev_password''',
+]

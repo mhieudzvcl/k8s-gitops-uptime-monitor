@@ -1,0 +1,49 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+kubeconfig
+*.kubeconfig
+
+# Go binaries & test outputs
+bin/
+dist/
+coverage.out
+*.test
+*.out
+
+# Node / Frontend
+node_modules/
+services/status-web/dist/
+services/status-web/.vite/
+npm-debug.log*
+
+# Terraform
+**/.terraform/
+**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+tfplan
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+
+# Helm packaged charts
+*.tgz
+
+# Load test results
+tests/load/results/
