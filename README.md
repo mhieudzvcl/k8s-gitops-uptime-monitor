@@ -146,8 +146,9 @@ pwsh scripts/chaos-pod-kill.ps1 -Namespace pulseguard -Iterations 3
 
 ---
 
-## 5. Architecture Decision Records (ADRs) & SRE Artifacts
+## 5. Architecture Decision Records (ADRs), Deployment Runbook & SRE Artifacts
 
+- **[Deployment & Verification Runbook (Tài liệu Triển khai Thực tế)](docs/DEPLOYMENT.md)**
 - [ADR-001: Pull-Based GitOps with ArgoCD](docs/adr/ADR-001-pull-based-gitops-argocd.md)
 - [ADR-002: AWS OIDC Federation for GitHub Actions](docs/adr/ADR-002-aws-oidc-github-actions.md)
 - [ADR-003: CNCF Observability Stack (Prometheus, Grafana, Loki, Tempo)](docs/adr/ADR-003-cncf-observability-stack.md)
