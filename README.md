@@ -4,7 +4,7 @@
 [![Terraform Infrastructure CI](https://github.com/mhieudzvcl/k8s-gitops-uptime-monitor/actions/workflows/terraform.yml/badge.svg)](https://github.com/mhieudzvcl/k8s-gitops-uptime-monitor/actions/workflows/terraform.yml)
 
 > **Cloud-Native DevOps & SRE Platform**  
-> **Core Stack:** Go 1.23 Microservices • React/TypeScript Status Page • Modular Terraform (AWS VPC, EKS, ECR, Secrets Manager, k3s) • Kubernetes + Helm • GitOps (ArgoCD App-of-Apps + Argo Rollouts Canary) • DevSecOps CI/CD (GitHub Actions + AWS OIDC + Gitleaks + Trivy + SBOM + Checkov + Infracost) • Full-Stack Observability (Prometheus + Grafana + Loki + OpenTelemetry/Tempo + Alertmanager) • k6 Load & Chaos Testing.
+> **Core Stack:** Go 1.25 Microservices • React/TypeScript Status Page • Modular Terraform (AWS VPC, EKS, ECR, Secrets Manager, k3s) • Kubernetes + Helm • GitOps (ArgoCD App-of-Apps + Argo Rollouts Canary) • DevSecOps CI/CD (GitHub Actions + AWS OIDC + Gitleaks + Trivy + SBOM + Checkov + Infracost) • Full-Stack Observability (Prometheus + Grafana + Loki + OpenTelemetry/Tempo + Alertmanager) • k6 Load & Chaos Testing.
 
 ---
 
@@ -29,7 +29,7 @@ flowchart TB
         subgraph Private["Private App Subnets — Kubernetes Cluster"]
             ARGO["ArgoCD + Argo Rollouts<br/>(Canary 20% -> 50% -> 100%)"]
             FE["status-web<br/>(React + Unprivileged Nginx :8080)"]
-            API["monitor-api<br/>(Go 1.23 + OTel + HPA + PDB)"]
+            API["monitor-api<br/>(Go 1.25 + OTel + HPA + PDB)"]
             WORKER["probe-worker<br/>(Concurrent HTTP/TLS Prober + HPA)"]
             ESO["External Secrets Operator (IRSA)"]
         end
@@ -70,24 +70,28 @@ k8s-gitops-uptime-monitor/
 │   ├── ci.yml                      # Gitleaks, Go -race tests, Web build, Helm lint, Trivy, SBOM, GHCR/ECR push
 │   └── terraform.yml               # terraform fmt/validate, Checkov security scan, Infracost PR comment, OIDC plan
 ├── services/
-│   ├── monitor-api/                # Go 1.23 REST API (/api/v1/targets, /status, /incidents, /healthz, /readyz, /metrics)
-│   ├── probe-worker/               # Go 1.23 concurrent HTTP + TLS expiry prober + Telegram/Slack webhook notifier
-│   └── status-web/                 # React 18 + TypeScript + Vite Status Page served via unprivileged Nginx (:8080)
+│   ├── monitor-api/                # Go 1.25 REST API (/api/v1/targets, /checks, /status, /incidents, /healthz, /readyz, /metrics)
+│   ├── probe-worker/               # Go 1.25 concurrent HTTP + TLS expiry prober + Telegram/Slack webhook notifier
+│   └── status-web/                 # React 18 + TypeScript + Vite Status Page with latency sparklines (unprivileged Nginx :8080)
 ├── terraform/
 │   ├── bootstrap/                  # S3 KMS-encrypted state bucket + DynamoDB lock + GitHub OIDC IAM Role
 │   ├── modules/                    # Reusable modules: vpc, eks, ecr, secrets (IRSA), k3s-ec2 (budget track)
 │   └── environments/               # Isolated environments: dev (Spot + single NAT), prod (Multi-AZ HA), budget-k3s
-├── charts/pulseguard/              # Production Helm chart (Argo Rollout, AnalysisTemplate, HPA, PDB, NetworkPolicy, ESO, ServiceMonitor)
+├── charts/pulseguard/              # Production Helm chart (Argo Rollout, AnalysisTemplate, HPA CPU+Memory, PDB, NetworkPolicy, ESO, ServiceMonitor)
 ├── environments/                   # GitOps environment value overrides (dev, prod)
-├── argocd/                         # AppProject, App-of-Apps root-app.yaml, and child Applications
+├── argocd/                         # AppProject, App-of-Apps root-app.yaml, cert-manager, ClusterIssuers, and child Applications
 ├── monitoring/
 │   ├── dashboards/                 # Grafana 4 Golden Signals & Business KPIs dashboard JSON
-│   ├── alerts/                     # PrometheusRule alerts & AlertmanagerConfig (Telegram + Slack)
-│   └── values/                     # Helm values for kube-prometheus-stack, Loki, Tempo
-├── deploy/                         # Local Docker Compose configs (PostgreSQL init, Prometheus, OTel, Tempo, Loki, Grafana)
+│   ├── alerts/                     # PrometheusRule alerts, AlertmanagerConfig & Grafana Dashboard ConfigMap
+│   └── values/                     # Helm values for kube-prometheus-stack, Loki, Tempo, OTel Collector
+├── deploy/                         # Local Docker Compose configs (PostgreSQL init, Prometheus, OTel, Tempo, Loki, Promtail, Grafana)
 ├── tests/load/                     # k6 stress-test.js (HPA scale-out) & pod-failure-drill.js (zero-downtime check)
-├── scripts/                        # FinOps teardown.ps1 / teardown.sh, chaos-pod-kill.ps1, local-k3d-setup.sh
+├── scripts/                        # deploy-aws.ps1, teardown.ps1/sh, canary-demo.ps1, chaos-pod-kill.ps1, local-k3d-setup.sh
+├── Makefile & infracost.yml        # One-command dev/test/lint/validate/FinOps shortcuts
 └── docs/
+    ├── DEPLOYMENT.md               # Full deployment & verification runbook (Local, k3d, AWS EKS, Budget k3s)
+    ├── API.md                      # REST API & Prometheus telemetry specification
+    ├── RUNBOOK.md                  # SRE alert triage & incident response runbook
     ├── adr/                        # Architecture Decision Records (ADR-001 through ADR-006)
     ├── postmortems/                # SRE Post-mortem report (postmortem-001-oomkilled.md)
     └── 01..04-*.md                 # Architecture, Step-by-Step Guide, Config Reference, Interview Prep
@@ -149,6 +153,9 @@ pwsh scripts/chaos-pod-kill.ps1 -Namespace pulseguard -Iterations 3
 ## 5. Architecture Decision Records (ADRs), Deployment Runbook & SRE Artifacts
 
 - **[Deployment & Verification Runbook (Tài liệu Triển khai Thực tế)](docs/DEPLOYMENT.md)**
+- **[REST API & Prometheus Telemetry Reference](docs/API.md)**
+- **[SRE Incident Response Runbook](docs/RUNBOOK.md)**
+- **[Security Policy](SECURITY.md)**
 - [ADR-001: Pull-Based GitOps with ArgoCD](docs/adr/ADR-001-pull-based-gitops-argocd.md)
 - [ADR-002: AWS OIDC Federation for GitHub Actions](docs/adr/ADR-002-aws-oidc-github-actions.md)
 - [ADR-003: CNCF Observability Stack (Prometheus, Grafana, Loki, Tempo)](docs/adr/ADR-003-cncf-observability-stack.md)
