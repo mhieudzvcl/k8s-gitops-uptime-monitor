@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"math/rand/v2"
+	mathrand "math/rand/v2"
 	"net/http"
 	"strconv"
 	"strings"
@@ -266,7 +266,7 @@ func (s *Server) handleDeleteTarget(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleStatusOverview(w http.ResponseWriter, r *http.Request) {
 	// Optional fault injection for Canary auto-rollback demonstrations.
-	if s.chaosErrorRate > 0 && rand.Float64() < s.chaosErrorRate {
+	if s.chaosErrorRate > 0 && mathrand.Float64() < s.chaosErrorRate {
 		writeError(w, http.StatusInternalServerError, "injected canary fault for rollout verification")
 		return
 	}
